@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  --color-bg: #000000;
+  --color-surface: #121214;
+  --color-surface-2: #19191d;
+  --color-line: rgba(255, 255, 255, 0.08);
+  --color-fg: #ffffff;
+  --color-muted: #a1a1aa;
+  --color-subtle: #71717a;
+  --color-lime: #ccff00;
+  --color-emerald: #10b981;
+  --color-amber: #f59e0b;
+  --color-coral: #f43f5e;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  background: #000000;
+  color: #ffffff;
+}
+
+.card {
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121214;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.pierre-hero-glow {
+  background: radial-gradient(60% 80% at 50% 0%, rgba(56, 189, 248, 0.22) 0%, rgba(244, 63, 94, 0.14) 45%, rgba(204, 255, 0, 0.08) 70%, transparent 100%);
+  filter: blur(28px);
+}
+
+.pierre-chat-bg {
+  background-color: #050604;
+  background-image: radial-gradient(rgba(204, 255, 0, 0.12) 1px, transparent 1px);
+  background-size: 14px 14px;
+}

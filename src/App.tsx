@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Home,
   Bot,
@@ -140,13 +140,32 @@ export function App() {
   const [simInst, setSimInst] = useState(3);
   const [simRes, setSimRes] = useState<string | null>(null);
 
-  // Seletor deslizante do rodapé (acompanha dedo no arraste)
+  // Seletor deslizante do rodapé: ativa SOMENTE ao segurar (≥180ms) ou arrastar (>8px) + efeito Uber no scroll
   const navPillRef = useRef<HTMLDivElement>(null);
   const activeNavIdx = MOBILE_NAV.findIndex((i) => i.id === tab);
   const [dragPct, setDragPct] = useState<number | null>(null);
   const [dragHoverIdx, setDragHoverIdx] = useState<number | null>(null);
+  const [navHidden, setNavHidden] = useState(false);
+  const pointerDownRef = useRef(false);
+  const dragActiveRef = useRef(false);
   const dragStartXRef = useRef(0);
-  const dragMovedRef = useRef(false);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    const onScroll = () => {
+      if (dragActiveRef.current) return;
+      const y = window.scrollY;
+      const nearTop = y < 40;
+      const nearBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 48;
+      if (nearTop || nearBottom) setNavHidden(false);
+      else if (y - lastY > 10) setNavHidden(true);
+      else if (lastY - y > 8) setNavHidden(false);
+      lastY = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const money = (c: number) => formatBRL(c, hideMoney);
 
@@ -966,28 +985,51 @@ export function App() {
         </main>
       </div>
 
-      {/* Bottom Tab Bar flutuante com seletor deslizante acompanhando o dedo */}
-      <nav aria-label="Navegação principal" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(calc(var(--safe-bottom)-0.45rem),0.45rem)] lg:hidden">
+      {/* Bottom Tab Bar flutuante com efeito Uber (auto-hide no scroll) + arraste/hold */}
+      <nav
+        aria-label="Navegação principal"
+        className={`pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-[max(calc(var(--safe-bottom)-0.45rem),0.45rem)] transition-all duration-300 ease-out lg:hidden ${
+          navHidden && dragPct === null ? "translate-y-[140%] opacity-0" : "translate-y-0 opacity-100"
+        }`}
+      >
         <div className="mx-auto flex max-w-md items-center gap-3">
           <div
             ref={navPillRef}
             onPointerDown={(e) => {
-              dragMovedRef.current = false;
+              pointerDownRef.current = true;
+              dragActiveRef.current = false;
               dragStartXRef.current = e.clientX;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              const { pct, idx } = computeDrag(e.clientX);
-              setDragPct(pct);
-              setDragHoverIdx(idx);
+              const startX = e.clientX;
+              const el = e.currentTarget;
+              const pid = e.pointerId;
+              if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+              holdTimerRef.current = setTimeout(() => {
+                if (!pointerDownRef.current) return;
+                dragActiveRef.current = true;
+                try { el.setPointerCapture(pid); } catch { /* ignore */ }
+                const { pct, idx } = computeDrag(startX);
+                setDragPct(pct);
+                setDragHoverIdx(idx);
+              }, 180);
             }}
             onPointerMove={(e) => {
-              if (dragPct === null) return;
-              if (Math.abs(e.clientX - dragStartXRef.current) > 6) dragMovedRef.current = true;
+              if (!pointerDownRef.current) return;
+              if (!dragActiveRef.current && Math.abs(e.clientX - dragStartXRef.current) > 8) {
+                if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+                dragActiveRef.current = true;
+                try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+              }
+              if (!dragActiveRef.current) return;
               const { pct, idx } = computeDrag(e.clientX);
               setDragPct(pct);
               setDragHoverIdx(idx);
             }}
             onPointerUp={(e) => {
-              if (dragPct === null) return;
+              if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+              const wasDragging = dragActiveRef.current;
+              pointerDownRef.current = false;
+              dragActiveRef.current = false;
+              if (!wasDragging) return;
               const { idx } = computeDrag(e.clientX);
               try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
               setDragPct(null);
@@ -995,29 +1037,38 @@ export function App() {
               const target = MOBILE_NAV[idx];
               if (target) setTab(target.id);
             }}
-            onPointerCancel={() => { setDragPct(null); setDragHoverIdx(null); }}
+            onPointerCancel={() => {
+              if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+              pointerDownRef.current = false;
+              dragActiveRef.current = false;
+              setDragPct(null);
+              setDragHoverIdx(null);
+            }}
             className="pointer-events-auto relative flex flex-1 touch-none select-none items-center rounded-full border border-white/[0.14] bg-[#101014]/55 px-2 py-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl"
             style={{ WebkitBackdropFilter: "blur(24px)" }}
           >
-            {(activeNavIdx >= 0 || dragPct !== null) && (
+            {dragPct !== null && (
               <div
                 aria-hidden
-                className={`pointer-events-none absolute inset-y-1.5 left-2 rounded-full border border-white/[0.14] bg-white/[0.14] ${dragPct !== null ? "scale-[1.04] transition-none" : "transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"}`}
+                className="pointer-events-none absolute inset-y-1.5 left-2 scale-[1.04] rounded-full border border-white/[0.16] bg-white/[0.16] transition-none"
                 style={{
                   width: `calc((100% - 1rem) / ${MOBILE_NAV.length})`,
-                  transform: `translateX(${dragPct !== null ? dragPct : activeNavIdx * 100}%)`,
+                  transform: `translateX(${dragPct}%)`,
                 }}
               />
             )}
             {MOBILE_NAV.map((item, idx) => {
               const Icon = item.icon;
               const hi = dragHoverIdx !== null ? dragHoverIdx === idx : activeNavIdx === idx;
+              const selectedIdle = dragPct === null && activeNavIdx === idx;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => { if (!dragMovedRef.current) setTab(item.id); }}
-                  className={`relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-full py-2 text-[11px] font-medium transition-all ${hi ? "scale-[1.04] text-[var(--color-lime)]" : "text-white/80"}`}
+                  onClick={() => { if (!dragActiveRef.current) setTab(item.id); }}
+                  className={`relative z-10 flex flex-1 flex-col items-center justify-center gap-1 rounded-full py-2 text-[11px] font-medium transition-colors duration-150 ${
+                    selectedIdle ? "bg-white/[0.12] text-[var(--color-lime)]" : hi ? "text-[var(--color-lime)]" : "text-white/80"
+                  }`}
                 >
                   <Icon className="h-5 w-5" />
                   <span>{item.label}</span>
